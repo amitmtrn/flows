@@ -14,8 +14,15 @@ export interface ActionContext {
     i: number;
     actionFn: Action;
     reportAttempt(ev: AttemptEvent): void;
+    /** the Flows instance's resolved clone function (see the `clone` option) */
+    clone(v: unknown): unknown;
 }
-export type Unsafe<P = {}, S extends object = Record<string, unknown>, R = {}> = Readonly<P> & R & {
+type Opaque = Date | Map<any, any> | Set<any> | WeakMap<any, any> | WeakSet<any> | Promise<any> | RegExp | Error;
+/** Recursive readonly for plain objects and arrays. Functions, Date, Map, Set and similar built-ins are left as is. */
+export type DeepReadonly<T> = T extends (...args: any[]) => any ? T : T extends Opaque ? T : T extends ReadonlyArray<infer E> ? ReadonlyArray<DeepReadonly<E>> : T extends object ? {
+    readonly [K in keyof T]: DeepReadonly<T[K]>;
+} : T;
+export type Unsafe<P = {}, S extends object = Record<string, unknown>, R = {}> = DeepReadonly<P> & R & {
     state: S;
 };
 export type HigherOrderAction<O = void> = (action: Action, options: O) => Action;
@@ -117,5 +124,5 @@ export declare class Flows<U = any, P = any> {
             done?: boolean;
             jump?: string;
         };
-    } = {}>(flowName: string, input: T, scope?: Partial<U>): Promise<S>;
+    } = {}, X extends Partial<U> = Partial<U>>(flowName: string, input: T, scope?: X): Promise<S>;
 }

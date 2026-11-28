@@ -375,3 +375,15 @@ describe('registerFolder', () => {
     }
   })
 })
+
+describe('HOAs honour the clone option', () => {
+  it("keeps Date inside a withRetry wrapped action with clone: 'structured'", async () => {
+    let seen: unknown
+    const act: Action = (d) => { seen = d.when; return { ok: true } }
+    const f = new Flows({ clone: 'structured' })
+    f.register('f', [withRetry(act, { maxAttempts: 2, idempotent: true })])
+    await f.execute<any>('f', { when: new Date(5) })
+    expect(Object.prototype.toString.call(seen)).toBe('[object Date]')
+    expect((seen as Date).getTime()).toBe(5)
+  })
+})

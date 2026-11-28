@@ -256,6 +256,7 @@ var Flows = /** @class */ (function () {
                             flowName: flowName,
                             i: i,
                             actionFn: actionFn_1,
+                            clone: this.clone,
                             reportAttempt: function (ev) {
                                 _this.getHook(SupportedHooks.ACTION_ATTEMPT).forEach(function (fn) {
                                     try {

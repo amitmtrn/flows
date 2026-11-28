@@ -25,9 +25,24 @@ export interface ActionContext {
   i: number;
   actionFn: Action;
   reportAttempt(ev: AttemptEvent): void;
+  /** the Flows instance's resolved clone function (see the `clone` option) */
+  clone(v: unknown): unknown;
 }
 
-export type Unsafe<P = {}, S extends object = Record<string, unknown>, R = {}> = Readonly<P> & R & { state: S };
+type Opaque = Date | Map<any, any> | Set<any> | WeakMap<any, any> | WeakSet<any> | Promise<any> | RegExp | Error;
+
+/** Recursive readonly for plain objects and arrays. Functions, Date, Map, Set and similar built-ins are left as is. */
+export type DeepReadonly<T> = T extends (...args: any[]) => any
+  ? T
+  : T extends Opaque
+  ? T
+  : T extends ReadonlyArray<infer E>
+  ? ReadonlyArray<DeepReadonly<E>>
+  : T extends object
+  ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+  : T;
+
+export type Unsafe<P = {}, S extends object = Record<string, unknown>, R = {}> = DeepReadonly<P> & R & { state: S };
 
 export type HigherOrderAction<O = void> = (action: Action, options: O) => Action;
 
@@ -248,6 +263,7 @@ export class Flows<U = any, P = any> {
         flowName,
         i,
         actionFn,
+        clone: this.clone,
         reportAttempt: (ev) => {
           this.getHook(SupportedHooks.ACTION_ATTEMPT).forEach(fn => {
             try {
@@ -291,7 +307,7 @@ export class Flows<U = any, P = any> {
    * `scope` is the caller's unsafe object. When `ports` were given to the constructor,
    * it is merged with the ports into one unsafe object (plus `state`) for this execution.
    */
-  execute<T extends {$$?: {done?: boolean; jump?: string; }} = {}, S extends {$$?: {done?: boolean; jump?: string; }} = {}>(flowName: string, input: T, scope?: Partial<U>): Promise<S>  {
+  execute<T extends {$$?: {done?: boolean; jump?: string; }} = {}, S extends {$$?: {done?: boolean; jump?: string; }} = {}, X extends Partial<U> = Partial<U>>(flowName: string, input: T, scope?: X): Promise<S>  {
     // We make sure that data is serializable
     const data = this.clone(input);
 
@@ -304,7 +320,7 @@ export class Flows<U = any, P = any> {
 
     if(this.hasPorts) {
       const ports = this.ports as unknown as Record<string, unknown>;
-      const callerScope = (scope || {}) as Record<string, unknown>;
+      const callerScope = (scope || {}) as unknown as Record<string, unknown>;
 
       for(const k of Object.keys(callerScope)) {
         if(k !== 'state' && Object.prototype.hasOwnProperty.call(ports, k)) {

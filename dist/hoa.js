@@ -89,6 +89,9 @@ function defineHoa(fn, meta) {
 exports.defineHoa = defineHoa;
 /* ---------- helpers (duck-typed clock / random on the unsafe object) ---------- */
 var jsonClone = function (v) { return (v === undefined ? v : JSON.parse(JSON.stringify(v))); };
+var cloner = function (ctx) {
+    return ctx && typeof ctx.clone === 'function' ? ctx.clone : jsonClone;
+};
 function now(unsafe) {
     return unsafe && unsafe.clock && typeof unsafe.clock.now === 'function' ? unsafe.clock.now() : Date.now();
 }
@@ -126,11 +129,12 @@ function withRetry(action, opts) {
         throw new Error("withRetry: `idempotent` is required (true | 'via-key'); retrying a non-idempotent action can repeat side effects");
     }
     var hoa = function (data, unsafe, ctx) { return __awaiter(_this, void 0, void 0, function () {
-        var snapshot, attempt, start, result, error_1;
+        var clone, snapshot, attempt, start, result, error_1;
         return __generator(this, function (_a) {
             switch (_a.label) {
                 case 0:
-                    snapshot = jsonClone(data);
+                    clone = cloner(ctx);
+                    snapshot = clone(data);
                     attempt = 1;
                     _a.label = 1;
                 case 1:
@@ -138,7 +142,7 @@ function withRetry(action, opts) {
                     _a.label = 2;
                 case 2:
                     _a.trys.push([2, 4, , 6]);
-                    return [4 /*yield*/, action(jsonClone(snapshot), unsafe, ctx)];
+                    return [4 /*yield*/, action(clone(snapshot), unsafe, ctx)];
                 case 3:
                     result = _a.sent();
                     report(ctx, { wrapper: 'withRetry', inner: action, attempt: attempt, outcome: 'success', durationMs: now(unsafe) - start });
@@ -168,17 +172,18 @@ function withFallback(primary, fallback, opts) {
     var _this = this;
     if (opts === void 0) { opts = {}; }
     var hoa = function (data, unsafe, ctx) { return __awaiter(_this, void 0, void 0, function () {
-        var snapshot, start, result, error_2, fbStart, input, result, fbError_1;
+        var clone, snapshot, start, result, error_2, fbStart, input, result, fbError_1;
         var _a, _b;
         return __generator(this, function (_c) {
             switch (_c.label) {
                 case 0:
-                    snapshot = jsonClone(data);
+                    clone = cloner(ctx);
+                    snapshot = clone(data);
                     start = now(unsafe);
                     _c.label = 1;
                 case 1:
                     _c.trys.push([1, 3, , 8]);
-                    return [4 /*yield*/, primary(jsonClone(snapshot), unsafe, ctx)];
+                    return [4 /*yield*/, primary(clone(snapshot), unsafe, ctx)];
                 case 2:
                     result = _c.sent();
                     report(ctx, { wrapper: 'withFallback', inner: primary, attempt: 1, outcome: 'success', durationMs: now(unsafe) - start });
@@ -191,7 +196,7 @@ function withFallback(primary, fallback, opts) {
                     }
                     report(ctx, { wrapper: 'withFallback', inner: primary, attempt: 1, outcome: 'fallback', error: error_2, durationMs: now(unsafe) - start });
                     fbStart = now(unsafe);
-                    input = __assign(__assign({}, jsonClone(snapshot)), { fallbackFrom: {
+                    input = __assign(__assign({}, clone(snapshot)), { fallbackFrom: {
                             action: primary.name,
                             message: String((_a = (error_2 && error_2.message)) !== null && _a !== void 0 ? _a : error_2),
                             code: (_b = (error_2 && error_2.code)) !== null && _b !== void 0 ? _b : 'error'
@@ -241,11 +246,12 @@ function withTimeout(action, opts) {
         throw new Error('withTimeout: ms must be a number greater than 0');
     }
     var hoa = function (data, unsafe, ctx) { return __awaiter(_this, void 0, void 0, function () {
-        var snapshot, start, timer, timeout, running, result, error_3, outcome;
+        var clone, snapshot, start, timer, timeout, running, result, error_3, outcome;
         return __generator(this, function (_a) {
             switch (_a.label) {
                 case 0:
-                    snapshot = jsonClone(data);
+                    clone = cloner(ctx);
+                    snapshot = clone(data);
                     start = now(unsafe);
                     timeout = new Promise(function (_, reject) {
                         timer = setTimeout(function () { return reject(new ActionTimeoutError(action.name, opts.ms)); }, opts.ms);
@@ -287,21 +293,22 @@ function withGuard(predicate, action, opts) {
     if (opts === void 0) { opts = {}; }
     var inner = opts.otherwise ? [action, opts.otherwise] : [action];
     var hoa = function (data, unsafe, ctx) { return __awaiter(_this, void 0, void 0, function () {
-        var snapshot, start, result;
+        var clone, snapshot, start, result;
         return __generator(this, function (_a) {
             switch (_a.label) {
                 case 0:
-                    snapshot = jsonClone(data);
+                    clone = cloner(ctx);
+                    snapshot = clone(data);
                     start = now(unsafe);
-                    if (!predicate(jsonClone(snapshot))) return [3 /*break*/, 2];
-                    return [4 /*yield*/, action(jsonClone(snapshot), unsafe, ctx)];
+                    if (!predicate(clone(snapshot))) return [3 /*break*/, 2];
+                    return [4 /*yield*/, action(clone(snapshot), unsafe, ctx)];
                 case 1:
                     result = _a.sent();
                     report(ctx, { wrapper: 'withGuard', inner: action, attempt: 1, outcome: 'success', durationMs: now(unsafe) - start });
                     return [2 /*return*/, result];
                 case 2:
                     report(ctx, { wrapper: 'withGuard', inner: action, attempt: 1, outcome: 'skipped', durationMs: now(unsafe) - start });
-                    return [2 /*return*/, opts.otherwise ? opts.otherwise(jsonClone(snapshot), unsafe, ctx) : data];
+                    return [2 /*return*/, opts.otherwise ? opts.otherwise(clone(snapshot), unsafe, ctx) : data];
             }
         });
     }); };
