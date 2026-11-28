@@ -21,9 +21,6 @@ var __createBinding = (this && this.__createBinding) || (Object.create ? (functi
     if (k2 === undefined) k2 = k;
     o[k2] = m[k];
 }));
-var __exportStar = (this && this.__exportStar) || function(m, exports) {
-    for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
-};
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -77,7 +74,6 @@ var debuglib = require("debug");
 var freeze_1 = require("./freeze");
 var freeze_2 = require("./freeze");
 __createBinding(exports, freeze_2, "deepFreeze");
-__exportStar(require("./hoa"), exports);
 var debug = debuglib('flows');
 var SupportedHooks;
 (function (SupportedHooks) {
@@ -167,41 +163,43 @@ var Flows = /** @class */ (function () {
     };
     Flows.prototype._registerFolder = function (folder, originFolder) {
         return __awaiter(this, void 0, void 0, function () {
-            var files, _i, files_1, file, filePath, stats, relativeFilePath, _a, _b;
-            return __generator(this, function (_c) {
-                var _d;
-                switch (_c.label) {
+            var files;
+            var _this = this;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
                     case 0: return [4 /*yield*/, fs.promises.readdir(folder)];
                     case 1:
-                        files = _c.sent();
-                        // sorted and sequential so that `init` fragments concatenate deterministically
-                        files.sort(function (a, b) { return (a < b ? -1 : a > b ? 1 : 0); });
-                        _i = 0, files_1 = files;
-                        _c.label = 2;
+                        files = _a.sent();
+                        return [4 /*yield*/, Promise.all(files.map(function (file) { return __awaiter(_this, void 0, void 0, function () {
+                                var filePath, stats, relativeFilePath, _a, _b;
+                                return __generator(this, function (_c) {
+                                    var _d;
+                                    switch (_c.label) {
+                                        case 0:
+                                            filePath = path.join(folder, file);
+                                            return [4 /*yield*/, fs.promises.stat(filePath)];
+                                        case 1:
+                                            stats = _c.sent();
+                                            if (!stats.isDirectory()) return [3 /*break*/, 3];
+                                            return [4 /*yield*/, this._registerFolder(filePath, originFolder)];
+                                        case 2:
+                                            _c.sent();
+                                            return [3 /*break*/, 5];
+                                        case 3:
+                                            relativeFilePath = path.relative(originFolder, filePath);
+                                            _a = this.register;
+                                            _b = [relativeFilePath.split('.')[0]];
+                                            return [4 /*yield*/, (_d = filePath, Promise.resolve().then(function () { return require(_d); })).then(function (m) { return m["default"]; })];
+                                        case 4:
+                                            _a.apply(this, _b.concat([_c.sent()]));
+                                            _c.label = 5;
+                                        case 5: return [2 /*return*/];
+                                    }
+                                });
+                            }); }))];
                     case 2:
-                        if (!(_i < files_1.length)) return [3 /*break*/, 8];
-                        file = files_1[_i];
-                        filePath = path.join(folder, file);
-                        return [4 /*yield*/, fs.promises.stat(filePath)];
-                    case 3:
-                        stats = _c.sent();
-                        if (!stats.isDirectory()) return [3 /*break*/, 5];
-                        return [4 /*yield*/, this._registerFolder(filePath, originFolder)];
-                    case 4:
-                        _c.sent();
-                        return [3 /*break*/, 7];
-                    case 5:
-                        relativeFilePath = path.relative(originFolder, filePath);
-                        _a = this.register;
-                        _b = [relativeFilePath.split('.')[0]];
-                        return [4 /*yield*/, (_d = filePath, Promise.resolve().then(function () { return require(_d); })).then(function (m) { return m["default"]; })];
-                    case 6:
-                        _a.apply(this, _b.concat([_c.sent()]));
-                        _c.label = 7;
-                    case 7:
-                        _i++;
-                        return [3 /*break*/, 2];
-                    case 8: return [2 /*return*/];
+                        _a.sent();
+                        return [2 /*return*/];
                 }
             });
         });
@@ -319,7 +317,7 @@ var Flows = /** @class */ (function () {
             unsafe = __assign(__assign(__assign({}, callerScope), ports), { state: callerScope.state ? callerScope.state : {} });
         }
         else {
-            unsafe = (scope || {});
+            unsafe = scope || {};
         }
         /** PRE_FLOW hook */
         this.getHook(SupportedHooks.PRE_FLOW).forEach(function (fn) { return fn({ flowName: flowName, input: data }); });

@@ -28,6 +28,10 @@
 - [Getting Started](#getting_started)
 - [Deployment](#deployment)
 - [Usage](#usage)
+- [Ports and unsafe (v4)](#ports-and-unsafe-v4)
+- [Action context and the ACTION_ATTEMPT hook](#action-context-and-the-action_attempt-hook)
+- [Cloning](#cloning)
+- [Migrating from v3](#migrating-from-v3)
 - [Built Using](#built_using)
 - [Contributing](#contributing)
 - [Authors](#authors)
@@ -186,8 +190,90 @@ the parameters that pass to the hooks are
   * actionFn - the function of the action
   * error - the error of the exception
 
-See [ACTION_ATTEMPT hook](#action-attempt-hook) for the sixth hook.
+`ACTION_ATTEMPT` is described in [Action context and the ACTION_ATTEMPT hook](#action-context-and-the-action_attempt-hook).
 
+
+## Ports and unsafe (v4)
+
+Ports are shared dependencies (db clients, config, loggers) handed to every action.
+
+```js
+const flows = new Flows({ ports: { db, config: { retries: 3 } }, freezePorts: true, clone: 'json' });
+```
+
+Options: `new Flows({ ports?, freezePorts?, clone? })`.
+
+* `ports` are deep-frozen once, in the constructor, unless `freezePorts: false`. `deepFreeze` freezes plain objects and arrays only. Class instances, `Map` and `Date` are left untouched, so a `db` client instance stays usable.
+* Each `execute(flowName, input, scope?)` builds ONE unsafe object, `{...scope, ...ports, state}`, and passes it as the 2nd argument to every action of that execution, including actions reached through jumps.
+* `state` is a fresh `{}` for every execution, or `scope.state` if you pass one.
+* If a `scope` key (other than `state`) has the same name as a port, `execute` rejects with `unsafe key "<key>" collides with a port`.
+* Without `ports`, behaviour is the same as v3: the unsafe object is `scope || {}`.
+
+```js
+async function load({ id }, { db, config, state }) {
+  state.startedAt = Date.now();
+  return { row: await db.get(id), retries: config.retries };
+}
+
+flows.register('load', [load]);
+await flows.execute('load', { id: 1 }, { requestId: 'abc' });
+```
+
+## Action context and the ACTION_ATTEMPT hook
+
+Actions receive an optional 3rd argument, `ctx`:
+
+* `ctx.flowName` - name of the running flow
+* `ctx.i` - index of the action in the flow
+* `ctx.actionFn` - the action function itself
+* `ctx.clone(v)` - the instance's resolved clone function (see [Cloning](#cloning))
+* `ctx.reportAttempt({ wrapper, inner, attempt, outcome, error?, durationMs })` - fires the `ACTION_ATTEMPT` hook. `outcome` is one of `'success' | 'error' | 'timeout' | 'fallback' | 'skipped'`.
+
+The hook receives the reported fields plus `flowName`, `i` and `actionFn`. Errors thrown by hook handlers are swallowed, so a hook cannot break a flow.
+
+```js
+flows.hook(SupportedHooks.ACTION_ATTEMPT, ({ flowName, i, wrapper, attempt, outcome, durationMs }) => {
+  console.log(flowName, i, wrapper, attempt, outcome, durationMs);
+});
+
+// a hand-written wrapper action that retries and reports every attempt
+const withRetry = (inner, times = 3) => async (data, unsafe, ctx) => {
+  for (let attempt = 1; ; attempt++) {
+    const start = Date.now();
+    try {
+      const out = await inner(data, unsafe, ctx);
+      ctx.reportAttempt({ wrapper: 'retry', inner, attempt, outcome: 'success', durationMs: Date.now() - start });
+      return out;
+    } catch (error) {
+      ctx.reportAttempt({ wrapper: 'retry', inner, attempt, outcome: 'error', error, durationMs: Date.now() - start });
+      if (attempt >= times) throw error;
+    }
+  }
+};
+```
+
+Wrapper libraries such as `@codeinkit/flows-hoa` (retry, fallback, timeout, guard) build on this mechanism. They are NOT part of core.
+
+## Cloning
+
+Flows clones data between actions and at the start and end of a flow. The `clone` option selects how:
+
+```js
+new Flows();                          // 'json' (default): JSON.parse(JSON.stringify(v))
+new Flows({ clone: 'structured' });   // global structuredClone; throws at construction if it is unavailable
+new Flows({ clone: (v) => myClone(v) }); // custom function
+```
+
+Any other value throws. The resolved function is available to actions as `ctx.clone`.
+
+## Migrating from v3
+
+* Actions get a 3rd argument, `ctx`. Existing 2-argument actions work unchanged.
+* New `SupportedHooks.ACTION_ATTEMPT` enum value.
+* `register` accepts a `ReadonlyArray` of actions.
+* New constructor options: `ports`, `freezePorts` and `clone`.
+* Nothing changes if you do not pass `ports`: the unsafe object is still the `scope` you give to `execute`.
+* Hook names in this README are the `SupportedHooks` enum values (`'PRE_ACTION'`, etc.), uppercase.
 
 ## ✍️ Authors <a name = "authors"></a>
 

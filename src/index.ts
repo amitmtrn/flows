@@ -5,17 +5,14 @@ import * as debuglib from 'debug';
 import { deepFreeze } from './freeze';
 
 export { deepFreeze } from './freeze';
-export * from './hoa';
 
 const debug = debuglib('flows');
-
-type AttemptOutcome = 'success' | 'error' | 'timeout' | 'fallback' | 'skipped';
 
 export interface AttemptEvent {
   wrapper: string;
   inner: Action;
   attempt: number;
-  outcome: AttemptOutcome;
+  outcome: 'success' | 'error' | 'timeout' | 'fallback' | 'skipped';
   error?: unknown;
   durationMs: number;
 }
@@ -29,27 +26,10 @@ export interface ActionContext {
   clone(v: unknown): unknown;
 }
 
-type Opaque = Date | Map<any, any> | Set<any> | WeakMap<any, any> | WeakSet<any> | Promise<any> | RegExp | Error;
-
-/** Recursive readonly for plain objects and arrays. Functions, Date, Map, Set and similar built-ins are left as is. */
-export type DeepReadonly<T> = T extends (...args: any[]) => any
-  ? T
-  : T extends Opaque
-  ? T
-  : T extends ReadonlyArray<infer E>
-  ? ReadonlyArray<DeepReadonly<E>>
-  : T extends object
-  ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
-  : T;
-
-export type Unsafe<P = {}, S extends object = Record<string, unknown>, R = {}> = DeepReadonly<P> & R & { state: S };
-
-export type HigherOrderAction<O = void> = (action: Action, options: O) => Action;
-
 export type CloneOption = 'json' | 'structured' | ((v: unknown) => unknown);
 
-export interface FlowsOptions<P = any> {
-  ports?: P;
+export interface FlowsOptions {
+  ports?: any;
   freezePorts?: boolean;
   clone?: CloneOption;
 }
@@ -90,7 +70,7 @@ interface HookInput {
     wrapper: string;
     inner: Action;
     attempt: number;
-    outcome: AttemptOutcome;
+    outcome: AttemptEvent['outcome'];
     error?: unknown;
     durationMs: number;
   }
@@ -105,11 +85,11 @@ export enum SupportedHooks {
   ACTION_ATTEMPT = 'ACTION_ATTEMPT'
 }
 
-export type Action<D = any, R = any, U = any> = (
-  data: D,
-  unsafe: U,
+export type Action<ValueType = any, ReturnType = any> = (
+  data: Partial<ValueType>,
+  unsafe: unknown,
   ctx?: ActionContext
-) => R | PromiseLike<R>;
+) => ReturnType | PromiseLike<ReturnType>;
 
 function resolveClone(option: CloneOption | undefined): (v: unknown) => unknown {
   if (option === undefined || option === 'json') {
@@ -126,7 +106,7 @@ function resolveClone(option: CloneOption | undefined): (v: unknown) => unknown 
   throw new Error("clone must be 'json', 'structured' or a function");
 }
 
-export class Flows<U = any, P = any> {
+export class Flows {
   private hooks: Record<SupportedHooks, Array<(v: HookInput[SupportedHooks]) => void>> = {
     [SupportedHooks.PRE_ACTION]: [],
     [SupportedHooks.POST_ACTION]: [],
@@ -135,12 +115,12 @@ export class Flows<U = any, P = any> {
     [SupportedHooks.EXCEPTION]: [],
     [SupportedHooks.ACTION_ATTEMPT]: [],
   };
-  private flows: Map<string, ReadonlyArray<Action<any, any, U>>> = new Map();
-  private ports: P | undefined;
+  private flows: Map<string, ReadonlyArray<Action>> = new Map();
+  private ports: any;
   private hasPorts = false;
   private clone: (v: unknown) => unknown;
 
-  constructor(options: FlowsOptions<P> = {}) {
+  constructor(options: FlowsOptions = {}) {
     this.executeRepeat = this.executeRepeat.bind(this);
     this.clone = resolveClone(options.clone);
 
@@ -160,7 +140,7 @@ export class Flows<U = any, P = any> {
     return hook;
   }
 
-  private getAction(flowName: string, i: number): Action<any, any, U> {
+  private getAction(flowName: string, i: number): Action {
     const flow = this.flows.get(flowName);
     
     if(!Array.isArray(flow) || !flow[i]) {
@@ -173,11 +153,11 @@ export class Flows<U = any, P = any> {
   /**
    * register flow
    */
-  register(name: string, flow: ReadonlyArray<Action<any, any, U>>): void {
+  register(name: string, flow: ReadonlyArray<Action>): void {
     debug('register', name);
 
     if(name.includes('init') && this.flows.has('init')) {
-      const currentInit = this.flows.get('init') as ReadonlyArray<Action<any, any, U>>;
+      const currentInit = this.flows.get('init') as ReadonlyArray<Action>;
 
       this.flows.set('init', [...currentInit, ...flow]);
       return;
@@ -196,10 +176,7 @@ export class Flows<U = any, P = any> {
   private async _registerFolder(folder: string, originFolder: string) {
     const files = await fs.promises.readdir(folder);
 
-    // sorted and sequential so that `init` fragments concatenate deterministically
-    files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-
-    for (const file of files) {
+    await Promise.all(files.map(async (file) => {
       const filePath = path.join(folder, file);
       const stats = await fs.promises.stat(filePath);
 
@@ -209,7 +186,7 @@ export class Flows<U = any, P = any> {
         const relativeFilePath = path.relative(originFolder, filePath);
         this.register(relativeFilePath.split('.')[0], await import(filePath).then(m => m.default));
       }
-    }
+    }));
   }
 
   /**
@@ -232,7 +209,7 @@ export class Flows<U = any, P = any> {
   /**
    * this method run recursively the flow in order to allow async based function and jump between flows.
    */
-  private async executeRepeat<T extends {$$?: {done?: boolean; jump?: string; i?: number; }}, S extends {$$?: {done?: boolean; jump?: string; i?: number; }}>(flowName: string, data: T, unsafe: U, i: number, meta: {activated: string[]} = {activated: []}): Promise<S> {
+  private async executeRepeat<T extends {$$?: {done?: boolean; jump?: string; i?: number; }}, S extends {$$?: {done?: boolean; jump?: string; i?: number; }}>(flowName: string, data: T, unsafe: unknown, i: number, meta: {activated: string[]} = {activated: []}): Promise<S> {
     const action = this.isActionExists(flowName, i) ? this.getAction(flowName, i) : null;
     const actionData: T = this.clone(data) as T;
     let nextActionData: S = {$$: actionData.$$} as S;
@@ -307,7 +284,7 @@ export class Flows<U = any, P = any> {
    * `scope` is the caller's unsafe object. When `ports` were given to the constructor,
    * it is merged with the ports into one unsafe object (plus `state`) for this execution.
    */
-  execute<T extends {$$?: {done?: boolean; jump?: string; }} = {}, S extends {$$?: {done?: boolean; jump?: string; }} = {}, X extends Partial<U> = Partial<U>>(flowName: string, input: T, scope?: X): Promise<S>  {
+  execute<T extends {$$?: {done?: boolean; jump?: string; }} = {}, S extends {$$?: {done?: boolean; jump?: string; }} = {}, U = any>(flowName: string, input: T, scope?: U): Promise<S>  {
     // We make sure that data is serializable
     const data = this.clone(input);
 
@@ -316,7 +293,7 @@ export class Flows<U = any, P = any> {
       return Promise.resolve(data as S);
     }
 
-    let unsafe: U;
+    let unsafe: unknown;
 
     if(this.hasPorts) {
       const ports = this.ports as unknown as Record<string, unknown>;
@@ -328,9 +305,9 @@ export class Flows<U = any, P = any> {
         }
       }
 
-      unsafe = { ...callerScope, ...ports, state: callerScope.state ? callerScope.state : {} } as unknown as U;
+      unsafe = { ...callerScope, ...ports, state: callerScope.state ? callerScope.state : {} };
     } else {
-      unsafe = (scope || {}) as U;
+      unsafe = scope || {};
     }
 
     /** PRE_FLOW hook */
