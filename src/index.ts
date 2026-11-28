@@ -2,7 +2,37 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as debuglib from 'debug';
 
+import { deepFreeze } from './freeze';
+
+export { deepFreeze } from './freeze';
+
 const debug = debuglib('flows');
+
+export interface AttemptEvent {
+  wrapper: string;
+  inner: Action;
+  attempt: number;
+  outcome: 'success' | 'error' | 'timeout' | 'fallback' | 'skipped';
+  error?: unknown;
+  durationMs: number;
+}
+
+export interface ActionContext {
+  flowName: string;
+  i: number;
+  actionFn: Action;
+  reportAttempt(ev: AttemptEvent): void;
+  /** the Flows instance's resolved clone function (see the `clone` option) */
+  clone(v: unknown): unknown;
+}
+
+export type CloneOption = 'json' | 'structured' | ((v: unknown) => unknown);
+
+export interface FlowsOptions {
+  ports?: any;
+  freezePorts?: boolean;
+  clone?: CloneOption;
+}
 
 interface HookInput {
   [SupportedHooks.PRE_ACTION]: {
@@ -32,6 +62,17 @@ interface HookInput {
     actionFn: Action<{}, {}>;
     input: unknown;
     error: Error;
+  },
+  [SupportedHooks.ACTION_ATTEMPT]: {
+    flowName: string;
+    i: number;
+    actionFn: Action;
+    wrapper: string;
+    inner: Action;
+    attempt: number;
+    outcome: AttemptEvent['outcome'];
+    error?: unknown;
+    durationMs: number;
   }
 }
 
@@ -40,13 +81,30 @@ export enum SupportedHooks {
   POST_ACTION = 'POST_ACTION',
   PRE_FLOW = 'PRE_FLOW',
   POST_FLOW = 'POST_FLOW',
-  EXCEPTION = 'EXCEPTION'
+  EXCEPTION = 'EXCEPTION',
+  ACTION_ATTEMPT = 'ACTION_ATTEMPT'
 }
 
-export type Action<ValueType, ReturnType> = (
-	previousValue: Partial<ValueType>,
-  unsafe: unknown
+export type Action<ValueType = any, ReturnType = any> = (
+  data: Partial<ValueType>,
+  unsafe: unknown,
+  ctx?: ActionContext
 ) => ReturnType | PromiseLike<ReturnType>;
+
+function resolveClone(option: CloneOption | undefined): (v: unknown) => unknown {
+  if (option === undefined || option === 'json') {
+    return (v) => JSON.parse(JSON.stringify(v));
+  }
+  if (option === 'structured') {
+    const sc = (globalThis as any).structuredClone;
+    if (typeof sc !== 'function') {
+      throw new Error("clone: 'structured' requires global structuredClone (Node >= 17, or Node 16 with flag); use 'json' or a custom function");
+    }
+    return (v) => sc(v);
+  }
+  if (typeof option === 'function') return option;
+  throw new Error("clone must be 'json', 'structured' or a function");
+}
 
 export class Flows {
   private hooks: Record<SupportedHooks, Array<(v: HookInput[SupportedHooks]) => void>> = {
@@ -55,11 +113,21 @@ export class Flows {
     [SupportedHooks.PRE_FLOW]: [],
     [SupportedHooks.POST_FLOW]: [],
     [SupportedHooks.EXCEPTION]: [],
+    [SupportedHooks.ACTION_ATTEMPT]: [],
   };
-  private flows: Map<string, Iterable<Action<unknown, unknown>>> = new Map();
+  private flows: Map<string, ReadonlyArray<Action>> = new Map();
+  private ports: any;
+  private hasPorts = false;
+  private clone: (v: unknown) => unknown;
 
-  constructor() {
+  constructor(options: FlowsOptions = {}) {
     this.executeRepeat = this.executeRepeat.bind(this);
+    this.clone = resolveClone(options.clone);
+
+    if (options.ports !== undefined) {
+      this.hasPorts = true;
+      this.ports = options.freezePorts === false ? options.ports : deepFreeze(options.ports);
+    }
   }
 
   private getHook<T extends SupportedHooks>(hookName: T):((v: HookInput[T]) => void)[] {
@@ -72,7 +140,7 @@ export class Flows {
     return hook;
   }
 
-  private getAction(flowName: string, i: number): Action<{}, {}> {
+  private getAction(flowName: string, i: number): Action {
     const flow = this.flows.get(flowName);
     
     if(!Array.isArray(flow) || !flow[i]) {
@@ -85,14 +153,13 @@ export class Flows {
   /**
    * register flow
    */
-  register<T = any>(name: string, flow: Array<(data: T, unsafe?: unknown) => T | Promise<T>> | []): void {
+  register(name: string, flow: ReadonlyArray<Action>): void {
     debug('register', name);
 
     if(name.includes('init') && this.flows.has('init')) {
-      const currentInit = this.flows.get('init') as Array<Action<unknown, unknown>>;
-      const newInit = [...currentInit, ...flow];
+      const currentInit = this.flows.get('init') as ReadonlyArray<Action>;
 
-      this.flows.set('init', newInit as Iterable<Action<unknown, unknown>>);
+      this.flows.set('init', [...currentInit, ...flow]);
       return;
     }
 
@@ -142,9 +209,9 @@ export class Flows {
   /**
    * this method run recursively the flow in order to allow async based function and jump between flows.
    */
-  private async executeRepeat<T extends {$$?: {done?: boolean; jump?: string; i?: number; }}, S extends {$$?: {done?: boolean; jump?: string; i?: number; }}, U>(flowName: string, data: T, unsafe: U, i: number, meta: {activated: string[]} = {activated: []}): Promise<S> {
+  private async executeRepeat<T extends {$$?: {done?: boolean; jump?: string; i?: number; }}, S extends {$$?: {done?: boolean; jump?: string; i?: number; }}>(flowName: string, data: T, unsafe: unknown, i: number, meta: {activated: string[]} = {activated: []}): Promise<S> {
     const action = this.isActionExists(flowName, i) ? this.getAction(flowName, i) : null;
-    const actionData: T = JSON.parse(JSON.stringify(data));
+    const actionData: T = this.clone(data) as T;
     let nextActionData: S = {$$: actionData.$$} as S;
     let lastFlow = meta.activated.length > 0 ? meta.activated[meta.activated.length - 1] : null;
     
@@ -160,7 +227,7 @@ export class Flows {
       
       this.getHook(SupportedHooks.POST_FLOW).forEach(fn => fn({flowName, output: actionData}));
 
-      return JSON.parse(JSON.stringify(actionData));
+      return this.clone(actionData) as S;
     }
 
     /** PRE_ACTION hook */
@@ -168,7 +235,23 @@ export class Flows {
 
     try {
       /** execution */
-      const result = await (this.getAction(flowName, i)(actionData, unsafe));
+      const actionFn = this.getAction(flowName, i);
+      const ctx: ActionContext = {
+        flowName,
+        i,
+        actionFn,
+        clone: this.clone,
+        reportAttempt: (ev) => {
+          this.getHook(SupportedHooks.ACTION_ATTEMPT).forEach(fn => {
+            try {
+              fn({ ...ev, flowName, i, actionFn });
+            } catch (e) {
+              // hooks must never break a flow
+            }
+          });
+        },
+      };
+      const result = await actionFn(actionData, unsafe, ctx);
 
       if(typeof result !== 'object') {
         throw new Error(`in flow ${flowName} action number ${i} return "${result}" instead of object!\nactions must return object`);
@@ -190,27 +273,46 @@ export class Flows {
     if(nextActionData.$$ && nextActionData.$$.jump ) {
       const jumpTo = nextActionData.$$.jump;
       delete nextActionData.$$.jump;
-      return await this.executeRepeat(jumpTo, nextActionData, unsafe, nextActionData.$$.i || 0, meta);
+      return await this.executeRepeat<S, S>(jumpTo, nextActionData, unsafe, nextActionData.$$.i || 0, meta);
     }
     
-    return await this.executeRepeat(flowName, nextActionData, unsafe, i + 1, meta);
+    return await this.executeRepeat<S, S>(flowName, nextActionData, unsafe, i + 1, meta);
   }
 
   /**
    * start the execution process on a registered flow.
+   * `scope` is the caller's unsafe object. When `ports` were given to the constructor,
+   * it is merged with the ports into one unsafe object (plus `state`) for this execution.
    */
-  execute<T extends {$$?: {done?: boolean; jump?: string; }} = {}, S extends {$$?: {done?: boolean; jump?: string; }} = {}, U = {}>(flowName: string, input: T, unsafe?: U): Promise<S>  {
+  execute<T extends {$$?: {done?: boolean; jump?: string; }} = {}, S extends {$$?: {done?: boolean; jump?: string; }} = {}, U = any>(flowName: string, input: T, scope?: U): Promise<S>  {
     // We make sure that data is serializable
-    const data = JSON.parse(JSON.stringify(input));
+    const data = this.clone(input);
 
     if(!this.flows.has(flowName)) {
       console.warn(`${flowName} flow does not exists! Skipped`);
-      return Promise.resolve(data);
+      return Promise.resolve(data as S);
+    }
+
+    let unsafe: unknown;
+
+    if(this.hasPorts) {
+      const ports = this.ports as unknown as Record<string, unknown>;
+      const callerScope = (scope || {}) as unknown as Record<string, unknown>;
+
+      for(const k of Object.keys(callerScope)) {
+        if(k !== 'state' && Object.prototype.hasOwnProperty.call(ports, k)) {
+          return Promise.reject(new Error(`unsafe key "${k}" collides with a port`));
+        }
+      }
+
+      unsafe = { ...callerScope, ...ports, state: callerScope.state ? callerScope.state : {} };
+    } else {
+      unsafe = scope || {};
     }
 
     /** PRE_FLOW hook */
     this.getHook(SupportedHooks.PRE_FLOW).forEach(fn => fn({flowName: flowName, input: data as T}));
 
-    return this.executeRepeat<T, S, unknown>(flowName, data as T, unsafe || {}, 0);    
+    return this.executeRepeat<T, S>(flowName, data as T, unsafe, 0);
   }
 }

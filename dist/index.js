@@ -1,4 +1,26 @@
 "use strict";
+var __assign = (this && this.__assign) || function () {
+    __assign = Object.assign || function(t) {
+        for (var s, i = 1, n = arguments.length; i < n; i++) {
+            s = arguments[i];
+            for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
+                t[p] = s[p];
+        }
+        return t;
+    };
+    return __assign.apply(this, arguments);
+};
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
 var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -45,10 +67,13 @@ var __spreadArray = (this && this.__spreadArray) || function (to, from, pack) {
     return to.concat(ar || Array.prototype.slice.call(from));
 };
 exports.__esModule = true;
-exports.Flows = exports.SupportedHooks = void 0;
+exports.Flows = exports.SupportedHooks = exports.deepFreeze = void 0;
 var fs = require("fs");
 var path = require("path");
 var debuglib = require("debug");
+var freeze_1 = require("./freeze");
+var freeze_2 = require("./freeze");
+__createBinding(exports, freeze_2, "deepFreeze");
 var debug = debuglib('flows');
 var SupportedHooks;
 (function (SupportedHooks) {
@@ -57,19 +82,43 @@ var SupportedHooks;
     SupportedHooks["PRE_FLOW"] = "PRE_FLOW";
     SupportedHooks["POST_FLOW"] = "POST_FLOW";
     SupportedHooks["EXCEPTION"] = "EXCEPTION";
+    SupportedHooks["ACTION_ATTEMPT"] = "ACTION_ATTEMPT";
 })(SupportedHooks = exports.SupportedHooks || (exports.SupportedHooks = {}));
+function resolveClone(option) {
+    if (option === undefined || option === 'json') {
+        return function (v) { return JSON.parse(JSON.stringify(v)); };
+    }
+    if (option === 'structured') {
+        var sc_1 = globalThis.structuredClone;
+        if (typeof sc_1 !== 'function') {
+            throw new Error("clone: 'structured' requires global structuredClone (Node >= 17, or Node 16 with flag); use 'json' or a custom function");
+        }
+        return function (v) { return sc_1(v); };
+    }
+    if (typeof option === 'function')
+        return option;
+    throw new Error("clone must be 'json', 'structured' or a function");
+}
 var Flows = /** @class */ (function () {
-    function Flows() {
+    function Flows(options) {
         var _a;
+        if (options === void 0) { options = {}; }
         this.hooks = (_a = {},
             _a[SupportedHooks.PRE_ACTION] = [],
             _a[SupportedHooks.POST_ACTION] = [],
             _a[SupportedHooks.PRE_FLOW] = [],
             _a[SupportedHooks.POST_FLOW] = [],
             _a[SupportedHooks.EXCEPTION] = [],
+            _a[SupportedHooks.ACTION_ATTEMPT] = [],
             _a);
         this.flows = new Map();
+        this.hasPorts = false;
         this.executeRepeat = this.executeRepeat.bind(this);
+        this.clone = resolveClone(options.clone);
+        if (options.ports !== undefined) {
+            this.hasPorts = true;
+            this.ports = options.freezePorts === false ? options.ports : (0, freeze_1.deepFreeze)(options.ports);
+        }
     }
     Flows.prototype.getHook = function (hookName) {
         var hook = this.hooks[hookName];
@@ -92,8 +141,7 @@ var Flows = /** @class */ (function () {
         debug('register', name);
         if (name.includes('init') && this.flows.has('init')) {
             var currentInit = this.flows.get('init');
-            var newInit = __spreadArray(__spreadArray([], currentInit, true), flow, true);
-            this.flows.set('init', newInit);
+            this.flows.set('init', __spreadArray(__spreadArray([], currentInit, true), flow, true));
             return;
         }
         this.flows.set(name, flow);
@@ -174,13 +222,13 @@ var Flows = /** @class */ (function () {
     Flows.prototype.executeRepeat = function (flowName, data, unsafe, i, meta) {
         if (meta === void 0) { meta = { activated: [] }; }
         return __awaiter(this, void 0, void 0, function () {
-            var action, actionData, nextActionData, lastFlow, result, error_1, jumpTo;
+            var action, actionData, nextActionData, lastFlow, actionFn_1, ctx, result, error_1, jumpTo;
             var _this = this;
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
                         action = this.isActionExists(flowName, i) ? this.getAction(flowName, i) : null;
-                        actionData = JSON.parse(JSON.stringify(data));
+                        actionData = this.clone(data);
                         nextActionData = { $$: actionData.$$ };
                         lastFlow = meta.activated.length > 0 ? meta.activated[meta.activated.length - 1] : null;
                         if (flowName !== lastFlow && meta.activated.indexOf(flowName) === -1) {
@@ -194,14 +242,31 @@ var Flows = /** @class */ (function () {
                             if (!actionData.$$)
                                 actionData.$$ = {};
                             this.getHook(SupportedHooks.POST_FLOW).forEach(function (fn) { return fn({ flowName: flowName, output: actionData }); });
-                            return [2 /*return*/, JSON.parse(JSON.stringify(actionData))];
+                            return [2 /*return*/, this.clone(actionData)];
                         }
                         /** PRE_ACTION hook */
                         this.getHook(SupportedHooks.PRE_ACTION).forEach(function (fn) { return fn({ flowName: flowName, i: i, actionFn: _this.getAction(flowName, i), input: actionData }); });
                         _a.label = 1;
                     case 1:
                         _a.trys.push([1, 3, , 4]);
-                        return [4 /*yield*/, (this.getAction(flowName, i)(actionData, unsafe))];
+                        actionFn_1 = this.getAction(flowName, i);
+                        ctx = {
+                            flowName: flowName,
+                            i: i,
+                            actionFn: actionFn_1,
+                            clone: this.clone,
+                            reportAttempt: function (ev) {
+                                _this.getHook(SupportedHooks.ACTION_ATTEMPT).forEach(function (fn) {
+                                    try {
+                                        fn(__assign(__assign({}, ev), { flowName: flowName, i: i, actionFn: actionFn_1 }));
+                                    }
+                                    catch (e) {
+                                        // hooks must never break a flow
+                                    }
+                                });
+                            }
+                        };
+                        return [4 /*yield*/, actionFn_1(actionData, unsafe, ctx)];
                     case 2:
                         result = _a.sent();
                         if (typeof result !== 'object') {
@@ -229,17 +294,34 @@ var Flows = /** @class */ (function () {
     };
     /**
      * start the execution process on a registered flow.
+     * `scope` is the caller's unsafe object. When `ports` were given to the constructor,
+     * it is merged with the ports into one unsafe object (plus `state`) for this execution.
      */
-    Flows.prototype.execute = function (flowName, input, unsafe) {
+    Flows.prototype.execute = function (flowName, input, scope) {
         // We make sure that data is serializable
-        var data = JSON.parse(JSON.stringify(input));
+        var data = this.clone(input);
         if (!this.flows.has(flowName)) {
             console.warn("".concat(flowName, " flow does not exists! Skipped"));
             return Promise.resolve(data);
         }
+        var unsafe;
+        if (this.hasPorts) {
+            var ports = this.ports;
+            var callerScope = (scope || {});
+            for (var _i = 0, _a = Object.keys(callerScope); _i < _a.length; _i++) {
+                var k = _a[_i];
+                if (k !== 'state' && Object.prototype.hasOwnProperty.call(ports, k)) {
+                    return Promise.reject(new Error("unsafe key \"".concat(k, "\" collides with a port")));
+                }
+            }
+            unsafe = __assign(__assign(__assign({}, callerScope), ports), { state: callerScope.state ? callerScope.state : {} });
+        }
+        else {
+            unsafe = scope || {};
+        }
         /** PRE_FLOW hook */
         this.getHook(SupportedHooks.PRE_FLOW).forEach(function (fn) { return fn({ flowName: flowName, input: data }); });
-        return this.executeRepeat(flowName, data, unsafe || {}, 0);
+        return this.executeRepeat(flowName, data, unsafe, 0);
     };
     return Flows;
 }());
