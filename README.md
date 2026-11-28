@@ -64,7 +64,7 @@ npm test
 ### Example
 
 ```js
-const { Flows } = require('@codeinkit/flows');
+const { Flows, SupportedHooks } = require('@codeinkit/flows');
 
 //create the flow
 const flows = new Flows();
@@ -95,13 +95,13 @@ function third_action(flowData) {
 //register the functions to the flow
 flows.register('flow_name', [first_action, second_action, third_action]);
 
-//register a 'pre_action' hook that will printout the input of each function
-flows.hook('pre_action', ({flowName, input, output, i, actionFn, error}) => {
+//register a PRE_ACTION hook that will printout the input of each function
+flows.hook(SupportedHooks.PRE_ACTION, ({flowName, input, i, actionFn}) => {
   console.log(input);
 });
 
-//register an 'exception' hook that will printout the error
-flows.hook('exception', ({flowName, input, output, i, actionFn, error}) => {
+//register an EXCEPTION hook that will printout the error
+flows.hook(SupportedHooks.EXCEPTION, ({flowName, input, i, actionFn, error}) => {
   console.log(error);
 });
 
@@ -166,16 +166,16 @@ function action(data) {
 
 hook registration is done with
 ```js
-flows.hook('hook_name', () => {});
+flows.hook(SupportedHooks.PRE_ACTION, () => {});
 ```
 
-there are 5 types of hooks pre_action, post_action, pre_flow, post_flow, exception.
+there are 6 types of hooks, available as `SupportedHooks` enum values: `PRE_ACTION`, `POST_ACTION`, `PRE_FLOW`, `POST_FLOW`, `EXCEPTION`, `ACTION_ATTEMPT`. The enum values are uppercase strings; lowercase names such as `'pre_action'` are not accepted.
 
-  * pre_flow - run at the beginning of the flow `flows.hook('pre_flow', ({flowName, input}) => {});`
-  * post_flow - run at the end of the flow `flows.hook('post_flow', ({flowName, output}) => {});`
-  * pre_action - run at the beginning of each action `flows.hook('pre_action', ({flowName, i, actionFn, input}) => {});`
-  * post_action - run at the end of each action  `flows.hook('post_action', ({flowName, i, actionFn, input, output}) => {});`
-  * exception - run when exception accrue in action `flows.hook('exception', ({flowName, i, actionFn, input, error}) => {});`
+  * PRE_FLOW - run at the beginning of the flow `flows.hook(SupportedHooks.PRE_FLOW, ({flowName, input}) => {});`
+  * POST_FLOW - run at the end of the flow `flows.hook(SupportedHooks.POST_FLOW, ({flowName, output}) => {});`
+  * PRE_ACTION - run at the beginning of each action `flows.hook(SupportedHooks.PRE_ACTION, ({flowName, i, actionFn, input}) => {});`
+  * POST_ACTION - run at the end of each action  `flows.hook(SupportedHooks.POST_ACTION, ({flowName, i, actionFn, input, output}) => {});`
+  * EXCEPTION - run when exception accrue in action `flows.hook(SupportedHooks.EXCEPTION, ({flowName, i, actionFn, input, error}) => {});`
 
 the parameters that pass to the hooks are
 
@@ -185,6 +185,9 @@ the parameters that pass to the hooks are
   * i - the index of the action in the flow
   * actionFn - the function of the action
   * error - the error of the exception
+
+See [ACTION_ATTEMPT hook](#action-attempt-hook) for the sixth hook.
+
 
 ## ✍️ Authors <a name = "authors"></a>
 

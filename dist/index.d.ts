@@ -1,3 +1,30 @@
+export { deepFreeze } from './freeze';
+export * from './hoa';
+type AttemptOutcome = 'success' | 'error' | 'timeout' | 'fallback' | 'skipped';
+export interface AttemptEvent {
+    wrapper: string;
+    inner: Action;
+    attempt: number;
+    outcome: AttemptOutcome;
+    error?: unknown;
+    durationMs: number;
+}
+export interface ActionContext {
+    flowName: string;
+    i: number;
+    actionFn: Action;
+    reportAttempt(ev: AttemptEvent): void;
+}
+export type Unsafe<P = {}, S extends object = Record<string, unknown>, R = {}> = Readonly<P> & R & {
+    state: S;
+};
+export type HigherOrderAction<O = void> = (action: Action, options: O) => Action;
+export type CloneOption = 'json' | 'structured' | ((v: unknown) => unknown);
+export interface FlowsOptions<P = any> {
+    ports?: P;
+    freezePorts?: boolean;
+    clone?: CloneOption;
+}
 interface HookInput {
     [SupportedHooks.PRE_ACTION]: {
         flowName: string;
@@ -27,25 +54,40 @@ interface HookInput {
         input: unknown;
         error: Error;
     };
+    [SupportedHooks.ACTION_ATTEMPT]: {
+        flowName: string;
+        i: number;
+        actionFn: Action;
+        wrapper: string;
+        inner: Action;
+        attempt: number;
+        outcome: AttemptOutcome;
+        error?: unknown;
+        durationMs: number;
+    };
 }
 export declare enum SupportedHooks {
     PRE_ACTION = "PRE_ACTION",
     POST_ACTION = "POST_ACTION",
     PRE_FLOW = "PRE_FLOW",
     POST_FLOW = "POST_FLOW",
-    EXCEPTION = "EXCEPTION"
+    EXCEPTION = "EXCEPTION",
+    ACTION_ATTEMPT = "ACTION_ATTEMPT"
 }
-export type Action<ValueType, ReturnType> = (previousValue: Partial<ValueType>, unsafe: unknown) => ReturnType | PromiseLike<ReturnType>;
-export declare class Flows {
+export type Action<D = any, R = any, U = any> = (data: D, unsafe: U, ctx?: ActionContext) => R | PromiseLike<R>;
+export declare class Flows<U = any, P = any> {
     private hooks;
     private flows;
-    constructor();
+    private ports;
+    private hasPorts;
+    private clone;
+    constructor(options?: FlowsOptions<P>);
     private getHook;
     private getAction;
     /**
      * register flow
      */
-    register<T = any>(name: string, flow: Array<(data: T, unsafe?: unknown) => T | Promise<T>> | []): void;
+    register(name: string, flow: ReadonlyArray<Action<any, any, U>>): void;
     /**
      * register all flows in a folder
      */
@@ -62,6 +104,8 @@ export declare class Flows {
     private executeRepeat;
     /**
      * start the execution process on a registered flow.
+     * `scope` is the caller's unsafe object. When `ports` were given to the constructor,
+     * it is merged with the ports into one unsafe object (plus `state`) for this execution.
      */
     execute<T extends {
         $$?: {
@@ -73,6 +117,5 @@ export declare class Flows {
             done?: boolean;
             jump?: string;
         };
-    } = {}, U = {}>(flowName: string, input: T, unsafe?: U): Promise<S>;
+    } = {}>(flowName: string, input: T, scope?: Partial<U>): Promise<S>;
 }
-export {};

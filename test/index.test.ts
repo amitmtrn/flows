@@ -62,7 +62,7 @@ describe('flow test', () => {
 
     const response = await flows.execute<{}>('test_flow', { initial: true })
     expect(response).not.toMatchObject({ other2: true })
-    expect(action).not.toBeCalled()
+    expect(action).not.toHaveBeenCalled()
   })
 
   describe('hooks', () => {
@@ -77,7 +77,7 @@ describe('flow test', () => {
       flows.hook(SupportedHooks.PRE_FLOW, hook)
 
       await flows.execute<{}>('test_flow', { initial: true })
-      expect(hook).toBeCalledTimes(1)
+      expect(hook).toHaveBeenCalledTimes(1)
     })
 
     it('should run post_flow hook only once after the flow ends', async () => {
@@ -91,7 +91,7 @@ describe('flow test', () => {
       flows.hook(SupportedHooks.POST_FLOW, hook)
 
       await flows.execute<{}>('test_flow', { initial: true })
-      expect(hook).toBeCalledTimes(1)
+      expect(hook).toHaveBeenCalledTimes(1)
     })
 
     it('should run pre_action hook before each action', async () => {
@@ -106,7 +106,7 @@ describe('flow test', () => {
       flows.hook(SupportedHooks.PRE_ACTION, hook)
 
       await flows.execute<{}>('test_flow', { initial: true })
-      expect(hook).toBeCalledTimes(flowToTest.length)
+      expect(hook).toHaveBeenCalledTimes(flowToTest.length)
     })
 
     it('should run post_action hook after each action', async () => {
@@ -121,7 +121,7 @@ describe('flow test', () => {
       flows.hook(SupportedHooks.POST_ACTION, hook)
 
       await flows.execute<{}>('test_flow', { initial: true })
-      expect(hook).toBeCalledTimes(flowToTest.length)
+      expect(hook).toHaveBeenCalledTimes(flowToTest.length)
     })
 
     it('should run exception hook when function throws', async () => {
@@ -139,7 +139,7 @@ describe('flow test', () => {
       await expect(
         flows.execute<{}>('test_flow', { initial: true })
       ).rejects.toEqual(new Error('test exception'))
-      expect(hook).toBeCalledTimes(1)
+      expect(hook).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -201,7 +201,7 @@ describe('flow test', () => {
       flows.hook('unknown', () => {})
     }
 
-    expect(unknownHook).toThrowError(
+    expect(unknownHook).toThrow(
       'Hook unknown is not a known hook, please read the docs regarding acceptable hooks'
     )
   })
@@ -211,6 +211,6 @@ describe('flow test', () => {
     const res = await flows.execute<{}>('unknown', { someData: 1 })
 
     expect(res).toMatchObject({ someData: 1 })
-    expect(console.warn).toBeCalledWith('unknown flow does not exists! Skipped')
+    expect(console.warn).toHaveBeenCalledWith('unknown flow does not exists! Skipped')
   })
 })
