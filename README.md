@@ -31,6 +31,9 @@
 - [Ports and unsafe (v4)](#ports-and-unsafe-v4)
 - [Action context and the ACTION_ATTEMPT hook](#action-context-and-the-action_attempt-hook)
 - [Cloning](#cloning)
+- [Browser / bundlers](#browser--bundlers)
+- [Cancellation](#cancellation)
+- [runId in hooks](#runid-in-hooks)
 - [Migrating from v3](#migrating-from-v3)
 - [Built Using](#built_using)
 - [Contributing](#contributing)
@@ -184,6 +187,7 @@ there are 6 types of hooks, available as `SupportedHooks` enum values: `PRE_ACTI
 the parameters that pass to the hooks are
 
   * flowName - a string represent the flow name
+  * runId - a string that identifies the execution, see [runId in hooks](#runid-in-hooks)
   * input - the object provided to the action
   * output - the object returned by the action
   * i - the index of the action in the flow
@@ -227,9 +231,11 @@ Actions receive an optional 3rd argument, `ctx`:
 * `ctx.i` - index of the action in the flow
 * `ctx.actionFn` - the action function itself
 * `ctx.clone(v)` - the instance's resolved clone function (see [Cloning](#cloning))
+* `ctx.signal` - the signal given to `execute`, or `undefined` (see [Cancellation](#cancellation))
+* `ctx.runId` - id of the current execution (see [runId in hooks](#runid-in-hooks))
 * `ctx.reportAttempt({ wrapper, inner, attempt, outcome, error?, durationMs })` - fires the `ACTION_ATTEMPT` hook. `outcome` is one of `'success' | 'error' | 'timeout' | 'fallback' | 'skipped'`.
 
-The hook receives the reported fields plus `flowName`, `i` and `actionFn`. Errors thrown by hook handlers are swallowed, so a hook cannot break a flow.
+The hook receives the reported fields plus `flowName`, `runId`, `i` and `actionFn`. Errors thrown by hook handlers are swallowed, so a hook cannot break a flow.
 
 ```js
 flows.hook(SupportedHooks.ACTION_ATTEMPT, ({ flowName, i, wrapper, attempt, outcome, durationMs }) => {
@@ -265,6 +271,92 @@ new Flows({ clone: (v) => myClone(v) }); // custom function
 ```
 
 Any other value throws. The resolved function is available to actions as `ctx.clone`.
+
+## Browser / bundlers
+
+The package has two entries:
+
+* `@codeinkit/flows` - the Node entry. Everything below plus `registerFolder(folder)`, which needs `fs` and `path`.
+* `@codeinkit/flows/core` - the same engine without `registerFolder` and without any Node built-in, so it can be bundled for the browser (Vite, webpack, esbuild...). Its only dependency is `debug`, which is browser compatible.
+
+Both entries export the same `SupportedHooks`, `deepFreeze` and types. The Node `Flows` class extends the core one.
+
+In a bundler there is no folder to read, so register the flow files with `registerModules`. It takes the object that Vite's `import.meta.glob` returns with `{ eager: true }`:
+
+```js
+import { Flows } from '@codeinkit/flows/core';
+
+const flows = new Flows({ ports: { api } });
+
+// src/flows/booking/submit_booking.ts -> flow "booking/submit_booking"
+const names = flows.registerModules(
+  import.meta.glob('./flows/**/*.ts', { eager: true }),
+  { base: './flows' }
+);
+```
+
+`registerModules(modules, options?)`:
+
+* Each key is a file path and each value a module whose `default` export is the array of actions, the same file layout `registerFolder` uses.
+* The flow name is the key without the leading `./`, without `options.base` (`'./flows'`, `'./flows/'`, `'flows/'` and `'flows'` are the same), and cut at the first `.` (so the extension is dropped).
+* Without `base`, the longest directory shared by ALL keys is removed. That is what you want for a single glob, but note that a glob matching one file, or files of a single sub folder, loses that folder too. Pass `base` when the names must not depend on which files exist.
+* Flows are registered through `register`, so `init` flows are merged the same way.
+* Modules without an array `default` export (helpers, types) are skipped.
+* A function value means the glob was not eager. `registerModules` then throws a `TypeError` and registers nothing.
+* It returns the list of registered flow names. It is also available on the Node entry.
+
+## Cancellation
+
+`execute` takes a 4th argument, `options`, with an optional `signal` (an `AbortSignal`, or any object with `aborted` and optionally `reason`):
+
+```js
+const controller = new AbortController();
+
+const run = flows.execute('search', { q }, {}, { signal: controller.signal });
+
+// later, e.g. when the user leaves the page
+controller.abort();
+
+try {
+  await run;
+} catch (error) {
+  if (error.name === 'AbortError') return; // cancelled
+  throw error;
+}
+```
+
+* The signal is checked before every action, including the first action after a `$$.jump`. When it is aborted the flow stops there and `execute` rejects. The result of the action that was running is discarded.
+* If the signal is already aborted when `execute` is called, it rejects immediately: no action runs and no hook fires.
+* The rejection value is `signal.reason` when it is defined (a real `AbortSignal` always has one, an `AbortError` by default). Otherwise it is an `Error` with `name === 'AbortError'` and the message `flow "<name>" aborted`.
+* A cancelled flow does not fire `EXCEPTION` (no action threw) and does not fire `POST_FLOW`.
+* Flows never interrupts an action that is already running. The signal is available as `ctx.signal`, so the action can pass it on:
+
+```js
+async function search({ q }, { api }, ctx) {
+  const res = await fetch(`${api}/search?q=${q}`, { signal: ctx.signal });
+  return { results: await res.json() };
+}
+```
+
+* If an action throws because of the abort (e.g. `fetch` rejecting with its `AbortError`), that is an ordinary action error: `EXCEPTION` fires and the error is rethrown, as for any other error.
+* The check happens only before an action. If the signal is aborted while the last action of the flow is running, there is nothing left to stop and the flow completes normally.
+* `ctx.signal` is `undefined` when no signal was given. The signal is not added to the `unsafe` object.
+
+## runId in hooks
+
+Every `execute` call has a `runId`, a string that identifies that one execution. It is part of every hook payload (`PRE_FLOW`, `PRE_ACTION`, `POST_ACTION`, `POST_FLOW`, `EXCEPTION`, `ACTION_ATTEMPT`) and available to actions as `ctx.runId`, so events of concurrent runs of the same flow can be told apart:
+
+```js
+flows.hook(SupportedHooks.PRE_FLOW, ({ runId, flowName }) => ui.started(runId, flowName));
+flows.hook(SupportedHooks.POST_ACTION, ({ runId, i }) => ui.progress(runId, i));
+flows.hook(SupportedHooks.POST_FLOW, ({ runId }) => ui.finished(runId));
+flows.hook(SupportedHooks.EXCEPTION, ({ runId, error }) => ui.failed(runId, error));
+```
+
+* The id is generated for each execution and is unique within the process. Pass your own with `flows.execute(name, input, scope, { runId: 'my-id' })`.
+* It stays the same across `$$.jump`s, for the whole execution.
+* It is never added to the flow data.
+* A flow cancelled through `options.signal` fires neither `POST_FLOW` nor `EXCEPTION`; the rejected promise of `execute` is the place to learn about it.
 
 ## Migrating from v3
 

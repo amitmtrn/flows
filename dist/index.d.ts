@@ -1,117 +1,13 @@
-export { deepFreeze } from './freeze';
-export interface AttemptEvent {
-    wrapper: string;
-    inner: Action;
-    attempt: number;
-    outcome: 'success' | 'error' | 'timeout' | 'fallback' | 'skipped';
-    error?: unknown;
-    durationMs: number;
-}
-export interface ActionContext {
-    flowName: string;
-    i: number;
-    actionFn: Action;
-    reportAttempt(ev: AttemptEvent): void;
-    /** the Flows instance's resolved clone function (see the `clone` option) */
-    clone(v: unknown): unknown;
-}
-export type CloneOption = 'json' | 'structured' | ((v: unknown) => unknown);
-export interface FlowsOptions {
-    ports?: any;
-    freezePorts?: boolean;
-    clone?: CloneOption;
-}
-interface HookInput {
-    [SupportedHooks.PRE_ACTION]: {
-        flowName: string;
-        i: number;
-        actionFn: Action<{}, {}>;
-        input: unknown;
-    };
-    [SupportedHooks.POST_ACTION]: {
-        flowName: string;
-        i: number;
-        actionFn: Action<{}, {}>;
-        input: unknown;
-        output: unknown;
-    };
-    [SupportedHooks.PRE_FLOW]: {
-        flowName: string;
-        input: unknown;
-    };
-    [SupportedHooks.POST_FLOW]: {
-        flowName: string;
-        output: unknown;
-    };
-    [SupportedHooks.EXCEPTION]: {
-        flowName: string;
-        i: number;
-        actionFn: Action<{}, {}>;
-        input: unknown;
-        error: Error;
-    };
-    [SupportedHooks.ACTION_ATTEMPT]: {
-        flowName: string;
-        i: number;
-        actionFn: Action;
-        wrapper: string;
-        inner: Action;
-        attempt: number;
-        outcome: AttemptEvent['outcome'];
-        error?: unknown;
-        durationMs: number;
-    };
-}
-export declare enum SupportedHooks {
-    PRE_ACTION = "PRE_ACTION",
-    POST_ACTION = "POST_ACTION",
-    PRE_FLOW = "PRE_FLOW",
-    POST_FLOW = "POST_FLOW",
-    EXCEPTION = "EXCEPTION",
-    ACTION_ATTEMPT = "ACTION_ATTEMPT"
-}
-export type Action<ValueType = any, ReturnType = any> = (data: Partial<ValueType>, unsafe: unknown, ctx?: ActionContext) => ReturnType | PromiseLike<ReturnType>;
-export declare class Flows {
-    private hooks;
-    private flows;
-    private ports;
-    private hasPorts;
-    private clone;
-    constructor(options?: FlowsOptions);
-    private getHook;
-    private getAction;
-    /**
-     * register flow
-     */
-    register(name: string, flow: ReadonlyArray<Action>): void;
+import { Flows as CoreFlows } from './core';
+export * from './core';
+/**
+ * Node entry: the core engine plus `registerFolder`.
+ * Browser code should import from '@codeinkit/flows/core' and use `registerModules`.
+ */
+export declare class Flows extends CoreFlows {
     /**
      * register all flows in a folder
      */
     registerFolder(folder: string): Promise<void>;
     private _registerFolder;
-    /**
-     *  add hook
-     */
-    hook<T extends SupportedHooks>(name: T, fn: (v: HookInput[T]) => void): void;
-    private isActionExists;
-    /**
-     * this method run recursively the flow in order to allow async based function and jump between flows.
-     */
-    private executeRepeat;
-    /**
-     * start the execution process on a registered flow.
-     * `scope` is the caller's unsafe object. When `ports` were given to the constructor,
-     * it is merged with the ports into one unsafe object (plus `state`) for this execution.
-     */
-    execute<T extends {
-        $$?: {
-            done?: boolean;
-            jump?: string;
-        };
-    } = {}, S extends {
-        $$?: {
-            done?: boolean;
-            jump?: string;
-        };
-    } = {}, U = any>(flowName: string, input: T, scope?: U): Promise<S>;
 }
