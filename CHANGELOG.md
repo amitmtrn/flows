@@ -1,9 +1,23 @@
 # Changelog
 
-## Unreleased
+## 4.0.0
 
 ### Changed
 - The package is renamed from `@codeinkit/flows` to `@skuldai/flows` and the repository moved to https://github.com/SkuldAI/flows. Install `@skuldai/flows` and update imports (`@skuldai/flows`, `@skuldai/flows/core`). The old npm name `@codeinkit/flows` keeps working but will be deprecated. Entries below keep the name the package had at the time.
+
+### Migrating from v3
+
+For users of `@codeinkit/flows` 3.1.2. This release contains everything from `4.0.0-alpha.0` and `4.0.0-alpha.1` below.
+
+- Install `@skuldai/flows` instead of `@codeinkit/flows` and update the imports.
+- `register` is no longer generic: `flows.register<T>(name, actions)` does not compile, remove the type argument. It accepts a `ReadonlyArray` of actions.
+- The package has an `exports` map. Import from `@skuldai/flows`, `@skuldai/flows/core` or `@skuldai/flows/dist/<file>`; other paths (except `package.json`) are no longer importable.
+- Actions get an optional 3rd argument, `ctx` (`flowName`, `i`, `actionFn`, `clone`, `reportAttempt`, `signal`, `runId`). Existing 2-argument actions work unchanged.
+- Every hook payload has one more field, `runId`. There is one more `SupportedHooks` value, `ACTION_ATTEMPT`.
+- `new Flows()` without options behaves as in v3: data is cloned with JSON and the unsafe object is the `scope` you give to `execute`.
+- New constructor options `ports`, `freezePorts` and `clone`. With `ports`, the unsafe object is `{...scope, ...ports, state}` and a scope key that collides with a port rejects `execute`.
+- `execute` takes an optional 4th argument, `{ signal, runId }`. With 2 or 3 arguments it behaves as before.
+- New `@skuldai/flows/core` entry for browsers and bundlers (no `registerFolder`, no Node built-in), and `registerModules` on both entries.
 
 ## 4.0.0-alpha.1
 

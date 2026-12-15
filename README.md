@@ -360,11 +360,15 @@ flows.hook(SupportedHooks.EXCEPTION, ({ runId, error }) => ui.failed(runId, erro
 
 ## Migrating from v3
 
+* The package is renamed: install `@skuldai/flows` instead of `@codeinkit/flows` and update the imports.
 * Actions get a 3rd argument, `ctx`. Existing 2-argument actions work unchanged.
-* New `SupportedHooks.ACTION_ATTEMPT` enum value.
-* `register` accepts a `ReadonlyArray` of actions.
+* New `SupportedHooks.ACTION_ATTEMPT` enum value. Every hook payload has one more field, `runId`.
+* `register` accepts a `ReadonlyArray` of actions. It is no longer generic: remove the type argument from `flows.register<T>(...)`.
 * New constructor options: `ports`, `freezePorts` and `clone`.
 * Nothing changes if you do not pass `ports`: the unsafe object is still the `scope` you give to `execute`.
+* `execute` takes an optional 4th argument, `{ signal, runId }`. With 2 or 3 arguments it behaves as before.
+* The package has an `exports` map: import from `@skuldai/flows`, `@skuldai/flows/core` or `@skuldai/flows/dist/<file>`. Other paths (except `package.json`) are no longer importable.
+* New `@skuldai/flows/core` entry for browsers and bundlers, and `registerModules` on both entries.
 * Hook names in this README are the `SupportedHooks` enum values (`'PRE_ACTION'`, etc.), uppercase.
 
 ## ✍️ Authors <a name = "authors"></a>

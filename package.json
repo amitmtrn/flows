@@ -1,6 +1,6 @@
 {
   "name": "@skuldai/flows",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0",
   "description": "Flows is a library that aim to make writing code concept flow based.",
   "repository": {
     "type": "git",
