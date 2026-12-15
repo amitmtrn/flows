@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The package is renamed from `@codeinkit/flows` to `@skuldai/flows` and the repository moved to https://github.com/SkuldAI/flows. Install `@skuldai/flows` and update imports (`@skuldai/flows`, `@skuldai/flows/core`). The old npm name `@codeinkit/flows` keeps working but will be deprecated. Entries below keep the name the package had at the time.
+
 ## 4.0.0-alpha.1
 
 ### Added

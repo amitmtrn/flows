@@ -286,14 +286,14 @@ describe('back-compat and packaging', () => {
     const resolved = JSON.parse(execFileSync(process.execPath, [script], { cwd: root, encoding: 'utf8' }))
     const engine = ['Flows', 'SupportedHooks', '__esModule', 'deepFreeze']
 
-    expect(resolved['@codeinkit/flows']).toEqual(engine)
-    expect(resolved['@codeinkit/flows/core']).toEqual(engine)
-    expect(resolved['@codeinkit/flows/dist/index.js']).toEqual(engine)
-    expect(resolved['@codeinkit/flows/dist/index']).toEqual(engine)
-    expect(resolved['@codeinkit/flows/dist/core']).toEqual(engine)
-    expect(resolved['@codeinkit/flows/dist/freeze.js']).toEqual(['__esModule', 'deepFreeze'])
-    expect(resolved['@codeinkit/flows/dist/freeze']).toEqual(['__esModule', 'deepFreeze'])
-    expect(resolved['@codeinkit/flows/package.json']).toContain('exports')
+    expect(resolved['@skuldai/flows']).toEqual(engine)
+    expect(resolved['@skuldai/flows/core']).toEqual(engine)
+    expect(resolved['@skuldai/flows/dist/index.js']).toEqual(engine)
+    expect(resolved['@skuldai/flows/dist/index']).toEqual(engine)
+    expect(resolved['@skuldai/flows/dist/core']).toEqual(engine)
+    expect(resolved['@skuldai/flows/dist/freeze.js']).toEqual(['__esModule', 'deepFreeze'])
+    expect(resolved['@skuldai/flows/dist/freeze']).toEqual(['__esModule', 'deepFreeze'])
+    expect(resolved['@skuldai/flows/package.json']).toContain('exports')
   })
 
   it('a consumer type checks against the built package (exports, 3.x calls, real AbortSignal)', () => {

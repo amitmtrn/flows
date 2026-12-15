@@ -1,14 +1,14 @@
 // Resolves the package by its own name, the way a consumer does (through package.json "exports").
 // Used by test/core.test.ts in a child process, outside of jest's own resolver.
 const specs = [
-  '@codeinkit/flows',
-  '@codeinkit/flows/core',
-  '@codeinkit/flows/dist/index.js',
-  '@codeinkit/flows/dist/index',
-  '@codeinkit/flows/dist/core',
-  '@codeinkit/flows/dist/freeze.js',
-  '@codeinkit/flows/dist/freeze',
-  '@codeinkit/flows/package.json',
+  '@skuldai/flows',
+  '@skuldai/flows/core',
+  '@skuldai/flows/dist/index.js',
+  '@skuldai/flows/dist/index',
+  '@skuldai/flows/dist/core',
+  '@skuldai/flows/dist/freeze.js',
+  '@skuldai/flows/dist/freeze',
+  '@skuldai/flows/package.json',
 ];
 const out = {};
 
