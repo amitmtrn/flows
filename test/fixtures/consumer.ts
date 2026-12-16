@@ -1,10 +1,10 @@
-// Type-level fixture: how consumers (node servers, @codeinkit/flows-hoa, browser apps) use the package.
+// Type-level fixture: how consumers (node servers, @skuldai/flows-hoa, browser apps) use the package.
 // It is type checked by test/core.test.ts against the built dist through package.json "exports".
-import { Flows, SupportedHooks, deepFreeze } from '@codeinkit/flows'
-import type { Action, ActionContext, AttemptEvent, FlowsOptions, CloneOption } from '@codeinkit/flows'
-import { Flows as CoreFlows } from '@codeinkit/flows/core'
-import type { ExecuteOptions, FlowsAbortSignal } from '@codeinkit/flows/core'
-import { deepFreeze as deepFreezeDeep } from '@codeinkit/flows/dist/freeze'
+import { Flows, SupportedHooks, deepFreeze } from '@skuldai/flows'
+import type { Action, ActionContext, AttemptEvent, FlowsOptions, CloneOption } from '@skuldai/flows'
+import { Flows as CoreFlows } from '@skuldai/flows/core'
+import type { ExecuteOptions, FlowsAbortSignal } from '@skuldai/flows/core'
+import { deepFreeze as deepFreezeDeep } from '@skuldai/flows/dist/freeze'
 
 const clone: CloneOption = 'json'
 const options: FlowsOptions = { ports: deepFreeze({ db: {} }), clone }

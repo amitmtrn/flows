@@ -1,9 +1,14 @@
 {
-  "name": "@codeinkit/flows",
-  "version": "4.0.0-alpha.1",
+  "name": "@skuldai/flows",
+  "version": "4.0.0",
   "description": "Flows is a library that aim to make writing code concept flow based.",
   "repository": {
-    "url": "https://github.com/CodeInKit/flows"
+    "type": "git",
+    "url": "git+https://github.com/SkuldAI/flows.git"
+  },
+  "homepage": "https://github.com/SkuldAI/flows#readme",
+  "bugs": {
+    "url": "https://github.com/SkuldAI/flows/issues"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -47,6 +52,9 @@
     "email": "dev@codinkit.com"
   },
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "devDependencies": {
     "@types/debug": "^4.1.12",
     "@types/jest": "^27.4.1",

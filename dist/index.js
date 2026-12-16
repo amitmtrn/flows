@@ -72,7 +72,7 @@ var core_1 = require("./core");
 __exportStar(require("./core"), exports);
 /**
  * Node entry: the core engine plus `registerFolder`.
- * Browser code should import from '@codeinkit/flows/core' and use `registerModules`.
+ * Browser code should import from '@skuldai/flows/core' and use `registerModules`.
  */
 var Flows = /** @class */ (function (_super) {
     __extends(Flows, _super);

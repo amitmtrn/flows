@@ -4,13 +4,13 @@
   </a>
 </p>
 
-<h3 align="center">@codeinkit/flows</h3>
+<h3 align="center">@skuldai/flows</h3>
 
 <div align="center">
 
 [![Status](https://img.shields.io/badge/status-active-success.svg)]()
-[![GitHub Issues](https://img.shields.io/github/issues/codeinkit/flows.svg)](https://github.com/codeinkit/flows/issues)
-[![GitHub Pull Requests](https://img.shields.io/github/issues-pr/codeinkit/flows.svg)](https://github.com/codeinkit/flows/pulls)
+[![GitHub Issues](https://img.shields.io/github/issues/SkuldAI/flows.svg)](https://github.com/SkuldAI/flows/issues)
+[![GitHub Pull Requests](https://img.shields.io/github/issues-pr/SkuldAI/flows.svg)](https://github.com/SkuldAI/flows/pulls)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://choosealicense.com/licenses/mit/)
 
 </div>
@@ -60,7 +60,7 @@ When writing in flow base architecture every action (function in flow) can stand
 ### Installing
 
 ```
-npm i @codeinkit/flows
+npm i @skuldai/flows
 ```
 
 ## 🔧 Running the tests <a name = "tests"></a>
@@ -71,7 +71,7 @@ npm test
 ### Example
 
 ```js
-const { Flows, SupportedHooks } = require('@codeinkit/flows');
+const { Flows, SupportedHooks } = require('@skuldai/flows');
 
 //create the flow
 const flows = new Flows();
@@ -258,7 +258,7 @@ const withRetry = (inner, times = 3) => async (data, unsafe, ctx) => {
 };
 ```
 
-Wrapper libraries such as `@codeinkit/flows-hoa` (retry, fallback, timeout, guard) build on this mechanism. They are NOT part of core.
+Wrapper libraries such as `@skuldai/flows-hoa` (retry, fallback, timeout, guard) build on this mechanism. They are NOT part of core.
 
 ## Cloning
 
@@ -276,15 +276,15 @@ Any other value throws. The resolved function is available to actions as `ctx.cl
 
 The package has two entries:
 
-* `@codeinkit/flows` - the Node entry. Everything below plus `registerFolder(folder)`, which needs `fs` and `path`.
-* `@codeinkit/flows/core` - the same engine without `registerFolder` and without any Node built-in, so it can be bundled for the browser (Vite, webpack, esbuild...). Its only dependency is `debug`, which is browser compatible.
+* `@skuldai/flows` - the Node entry. Everything below plus `registerFolder(folder)`, which needs `fs` and `path`.
+* `@skuldai/flows/core` - the same engine without `registerFolder` and without any Node built-in, so it can be bundled for the browser (Vite, webpack, esbuild...). Its only dependency is `debug`, which is browser compatible.
 
 Both entries export the same `SupportedHooks`, `deepFreeze` and types. The Node `Flows` class extends the core one.
 
 In a bundler there is no folder to read, so register the flow files with `registerModules`. It takes the object that Vite's `import.meta.glob` returns with `{ eager: true }`:
 
 ```js
-import { Flows } from '@codeinkit/flows/core';
+import { Flows } from '@skuldai/flows/core';
 
 const flows = new Flows({ ports: { api } });
 
@@ -360,11 +360,15 @@ flows.hook(SupportedHooks.EXCEPTION, ({ runId, error }) => ui.failed(runId, erro
 
 ## Migrating from v3
 
+* The package is renamed: install `@skuldai/flows` instead of `@codeinkit/flows` and update the imports.
 * Actions get a 3rd argument, `ctx`. Existing 2-argument actions work unchanged.
-* New `SupportedHooks.ACTION_ATTEMPT` enum value.
-* `register` accepts a `ReadonlyArray` of actions.
+* New `SupportedHooks.ACTION_ATTEMPT` enum value. Every hook payload has one more field, `runId`.
+* `register` accepts a `ReadonlyArray` of actions. It is no longer generic: remove the type argument from `flows.register<T>(...)`.
 * New constructor options: `ports`, `freezePorts` and `clone`.
 * Nothing changes if you do not pass `ports`: the unsafe object is still the `scope` you give to `execute`.
+* `execute` takes an optional 4th argument, `{ signal, runId }`. With 2 or 3 arguments it behaves as before.
+* The package has an `exports` map: import from `@skuldai/flows`, `@skuldai/flows/core` or `@skuldai/flows/dist/<file>`. Other paths (except `package.json`) are no longer importable.
+* New `@skuldai/flows/core` entry for browsers and bundlers, and `registerModules` on both entries.
 * Hook names in this README are the `SupportedHooks` enum values (`'PRE_ACTION'`, etc.), uppercase.
 
 ## ✍️ Authors <a name = "authors"></a>
