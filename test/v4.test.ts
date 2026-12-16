@@ -127,7 +127,7 @@ describe('clone option', () => {
 })
 
 describe('action context and ACTION_ATTEMPT hook', () => {
-  // hand-written wrapper, stands in for a library such as @codeinkit/flows-hoa
+  // hand-written wrapper, stands in for a library such as @skuldai/flows-hoa
   const wrap = (inner: Action): Action =>
     async function wrapper(d, u, ctx) {
       const start = Date.now()

@@ -258,7 +258,7 @@ const withRetry = (inner, times = 3) => async (data, unsafe, ctx) => {
 };
 ```
 
-Wrapper libraries such as `@codeinkit/flows-hoa` (retry, fallback, timeout, guard) build on this mechanism. They are NOT part of core.
+Wrapper libraries such as `@skuldai/flows-hoa` (retry, fallback, timeout, guard) build on this mechanism. They are NOT part of core.
 
 ## Cloning
 

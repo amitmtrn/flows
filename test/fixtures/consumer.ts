@@ -1,4 +1,4 @@
-// Type-level fixture: how consumers (node servers, @codeinkit/flows-hoa, browser apps) use the package.
+// Type-level fixture: how consumers (node servers, @skuldai/flows-hoa, browser apps) use the package.
 // It is type checked by test/core.test.ts against the built dist through package.json "exports".
 import { Flows, SupportedHooks, deepFreeze } from '@skuldai/flows'
 import type { Action, ActionContext, AttemptEvent, FlowsOptions, CloneOption } from '@skuldai/flows'
